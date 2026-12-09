@@ -8,7 +8,28 @@ WebSocket drops.
 The example has two outputs behind one `Renderer` interface:
 
 - `--display terminal` (default) — prints to the terminal, no hardware needed.
-- `--display oled` — a 128x64 SSD1306 OLED on I2C.
+- `--display oled` — a 128x64 SSD1306 OLED on I2C, in `display_ssd1306.py`.
+
+`ticker.py` imports no display library; only `display_ssd1306.py` does, and it
+is imported lazily by `--display oled`. Only that one file needs `luma.oled`:
+
+```
+$ ruff check examples/pi_ticker/
+All checks passed!
+$ mypy --strict examples/pi_ticker/      # with luma installed
+Success: no issues found in 2 source files
+```
+
+Each new block draws five lines, `JANZEER`, `#height`, the first 10 characters
+of the hash, `txs n` and `+n.ns` since the previous block. While a reconnect is
+in progress the last block stays on screen and the line reads `reconnecting`:
+
+![a frame drawn by display_ssd1306.py on a 128x64 panel](frame-oled.png)
+
+The frame above is the real `Ssd1306Renderer` drawing through luma's `ssd1306`
+device (128x64 geometry, `noop` serial instead of the I2C bus), so it is what the
+panel receives; it is not a mock-up. A photo of a physical panel is the one thing
+this pull request cannot supply.
 
 ## Terminal (no hardware)
 
@@ -18,9 +39,13 @@ JANZEER_WS_URL=wss://onion.janzeer.org python ticker.py --count 5
 ```
 
 ```
-connecting to wss://onion.janzeer.org/rpc/ws
-subscribed 6f1c…; 5 block(s)
-block 1041  3a9f02c1de  txs 2  +12.4s
+connecting to wss://explorer.janzeer.org/rpc/ws
+subscribed 5c20371f4c9e47ec; 5 block(s)
+block 387499  7f6913dc68  txs 1  +-
+block 387500  52bbcd79be  txs 1  +14.5s
+block 387501  c75c84322d  txs 1  +16.3s
+block 387502  bd9f0e2144  txs 1  +15.1s
+block 387503  0ae47c2f96  txs 1  +14.8s
 ```
 
 `--count 0` runs until Ctrl-C.
@@ -60,6 +85,14 @@ import them.
 ticker only needs the WebSocket; point `JANZEER_WS_URL` at the node's
 `/rpc/ws` endpoint.
 
+Both default to `http://localhost:7019`, as in the other examples, so a bare
+`python ticker.py` reaches a node on the same machine. To tick against mainnet
+without one, set the public explorer (this is what the output above is from):
+
+```bash
+JANZEER_WS_URL=wss://explorer.janzeer.org python ticker.py --count 3
+```
+
 ## Run it at boot (systemd)
 
 `/etc/systemd/system/janzeer-ticker.service`, adjusted for your checkout and
@@ -77,6 +110,7 @@ User=pi
 WorkingDirectory=/home/pi/janzeer-sdk-python/examples/pi_ticker
 Environment=JANZEER_WS_URL=wss://onion.janzeer.org
 ExecStart=/home/pi/janzeer-sdk-python/.venv/bin/python ticker.py --display oled --count 0
+Environment=PYTHONUNBUFFERED=1
 Restart=always
 RestartSec=5
 

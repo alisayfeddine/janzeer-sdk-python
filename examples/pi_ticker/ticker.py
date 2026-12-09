@@ -4,10 +4,12 @@ small screen, or on the terminal when no screen is attached.
 Height, a short hash prefix, the transaction count and the seconds since the
 previous block are laid out through one ``Renderer`` interface. Two backends
 exist: ``TerminalRenderer`` (default, no hardware) and ``Ssd1306Renderer``
-(128x64 I2C OLED, wiring in the README).
+(128x64 I2C OLED, wiring in the README) from ``display_ssd1306``.
 
 ``JANZEER_NODE_URL`` / ``JANZEER_WS_URL`` are read like in the other examples;
-the client reconnects on its own, so a dropped socket is not fatal.
+the client reconnects on its own, so a dropped socket is not fatal. The renderer
+is told about the connection state through ``show_state`` and keeps the last
+block on screen while a reconnect is in progress.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import sys
 import time
 from typing import Any, Protocol
 
-from janzeer import JanzeerRpcWs
+from janzeer import JanzeerRpcWs, NetworkError
 
 NODE = os.environ.get("JANZEER_NODE_URL", "http://localhost:7019")
 WS = os.environ.get("JANZEER_WS_URL", NODE)
@@ -29,6 +31,9 @@ class Renderer(Protocol):
     def show(self, height: int, hash_prefix: str, txs: int, since: float | None) -> None:
         """Draw one block. ``since`` is seconds since the previous block, or None for the first."""
 
+    def show_state(self, text: str) -> None:
+        """Draw a one-line status instead of a block, for connection problems."""
+
     def close(self) -> None: ...
 
 
@@ -37,34 +42,17 @@ class TerminalRenderer:
         gap = "+-" if since is None else f"+{since:.1f}s"
         print(f"block {height}  {hash_prefix}  txs {txs}  {gap}", flush=True)
 
+    def show_state(self, text: str) -> None:
+        print(text, flush=True)
+
     def close(self) -> None:
         pass
 
 
-class Ssd1306Renderer:
-    """SSD1306 128x64 over I2C. ``smbus2`` and ``luma.oled`` are example-only deps."""
-
-    def __init__(self, port: int = 1, address: int = 0x3C) -> None:
-        from luma.core.interface.serial import i2c
-        from luma.oled.device import ssd1306
-
-        self._device = ssd1306(i2c(port=port, address=address))
-
-    def show(self, height: int, hash_prefix: str, txs: int, since: float | None) -> None:
-        from luma.core.render import canvas
-
-        gap = "+-" if since is None else f"+{since:.1f}s"
-        lines = ["JANZEER", f"#{height}", hash_prefix, f"txs {txs}", gap]
-        with canvas(self._device) as draw:
-            for i, line in enumerate(lines):
-                draw.text((0, i * 12), line, fill="white")
-
-    def close(self) -> None:
-        self._device.cleanup()
-
-
 def build_renderer(name: str, port: int, address: int) -> Renderer:
     if name == "oled":
+        from display_ssd1306 import Ssd1306Renderer
+
         return Ssd1306Renderer(port, address)
     return TerminalRenderer()
 
@@ -89,14 +77,34 @@ async def run(renderer: Renderer, count: int | None) -> None:
         if count is not None and seen >= count and not done.done():
             done.set_result(None)
 
-    print(f"connecting to {WS}", flush=True)
-    async with await JanzeerRpcWs.connect(WS) as ws:
-        sub = await ws.subscribe_new_blocks(on_block)
-        print(f"subscribed {sub.id}; {'watching forever' if count is None else f'{count} block(s)'}", flush=True)
+    stopping = False
+
+    def on_event(event: dict[str, Any]) -> None:
+        if event.get("type") != "close" or stopping:
+            return
+        renderer.show_state("reconnecting" if event.get("will_reconnect") else "socket closed")
+
+    delay = 1.0
+    while not done.done():
+        print(f"connecting to {WS}", flush=True)
         try:
-            await done
-        finally:
-            await sub.unsubscribe()
+            ws = await JanzeerRpcWs.connect(WS, on_event=on_event)
+        except NetworkError as e:
+            renderer.show_state(f"retrying in {delay:.0f}s")
+            print(f"{e}; retrying in {delay:.0f}s", flush=True)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30.0)
+            continue
+        delay = 1.0
+        stopping = False
+        async with ws:
+            sub = await ws.subscribe_new_blocks(on_block)
+            print(f"subscribed {sub.id}; {'watching forever' if count is None else f'{count} block(s)'}", flush=True)
+            try:
+                await done
+            finally:
+                stopping = True
+                await sub.unsubscribe()
 
 
 def main() -> int:
