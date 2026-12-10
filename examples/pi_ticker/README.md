@@ -24,12 +24,26 @@ Each new block draws five lines, `JANZEER`, `#height`, the first 10 characters
 of the hash, `txs n` and `+n.ns` since the previous block. While a reconnect is
 in progress the last block stays on screen and the line reads `reconnecting`:
 
-![a frame drawn by display_ssd1306.py on a 128x64 panel](frame-oled.png)
+![five consecutive mainnet blocks on the panel, 392316 to 392320](sheet.png)
 
-The frame above is the real `Ssd1306Renderer` drawing through luma's `ssd1306`
-device (128x64 geometry, `noop` serial instead of the I2C bus), so it is what the
-panel receives; it is not a mock-up. A photo of a physical panel is the one thing
-this pull request cannot supply.
+The frames above are the real `Ssd1306Renderer` output for mainnet blocks
+392316-392320, drawn through luma's `ssd1306` device (128x64 geometry, `noop`
+serial instead of the I2C bus). They are not mock-ups: the same PNGs double as
+the pixels handed to the panel, and every hash and transaction count matches the
+chain (`blocks/main/392318` is `0e21688cb139...`, one transaction each).
+
+The same five frames as a clip, one per block:
+
+![the ticker advancing through five live blocks](demo.gif)
+
+To produce frames like these without a panel attached:
+
+```bash
+pip install smbus2 luma.oled
+python ticker.py --display oled --serial noop --frames frames/ --count 5
+```
+
+A photo of a physical panel is the one thing this pull request cannot supply.
 
 ## Terminal (no hardware)
 

@@ -49,11 +49,11 @@ class TerminalRenderer:
         pass
 
 
-def build_renderer(name: str, port: int, address: int) -> Renderer:
+def build_renderer(name: str, port: int, address: int, serial: str, frames: str | None) -> Renderer:
     if name == "oled":
         from display_ssd1306 import Ssd1306Renderer
 
-        return Ssd1306Renderer(port, address)
+        return Ssd1306Renderer(port, address, serial_kind=serial, frames_dir=frames)
     return TerminalRenderer()
 
 
@@ -113,10 +113,21 @@ def main() -> int:
     p.add_argument("--count", type=int, default=3, help="stop after N blocks, 0 to run forever (default: 3)")
     p.add_argument("--i2c-port", type=int, default=1)
     p.add_argument("--i2c-address", type=lambda v: int(v, 0), default=0x3C)
+    p.add_argument(
+        "--serial",
+        choices=("i2c", "noop"),
+        default="i2c",
+        help="'noop' drops the bus so the panel frames can be produced without hardware (default: i2c)",
+    )
+    p.add_argument(
+        "--frames",
+        metavar="DIR",
+        help="with --display oled, save every frame the panel is handed as a PNG in DIR",
+    )
     a = p.parse_args()
 
     try:
-        renderer = build_renderer(a.display, a.i2c_port, a.i2c_address)
+        renderer = build_renderer(a.display, a.i2c_port, a.i2c_address, a.serial, a.frames)
     except ImportError as e:
         print(f"the SSD1306 backend needs luma.oled and smbus2: {e}", file=sys.stderr)
         return 2
