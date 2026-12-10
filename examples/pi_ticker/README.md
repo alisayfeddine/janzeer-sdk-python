@@ -24,15 +24,15 @@ Each new block draws five lines, `JANZEER`, `#height`, the first 10 characters
 of the hash, `txs n` and `+n.ns` since the previous block. While a reconnect is
 in progress the last block stays on screen and the line reads `reconnecting`:
 
-![five consecutive mainnet blocks on the panel, 392316 to 392320](sheet.png)
+![three consecutive mainnet blocks on the panel, 393169 to 393171](sheet.png)
 
 The frames above are the real `Ssd1306Renderer` output for mainnet blocks
-392316-392320, drawn through luma's `ssd1306` device (128x64 geometry, `noop`
+393169-393171, drawn through luma's `ssd1306` device (128x64 geometry, `noop`
 serial instead of the I2C bus). They are not mock-ups: the same PNGs double as
-the pixels handed to the panel, and every hash and transaction count matches the
-chain (`blocks/main/392318` is `0e21688cb139...`, one transaction each).
+the pixels handed to the panel, every hash prefix matches the chain, and each
+block carries one transaction.
 
-The same five frames as a clip, one per block:
+The same frames as a clip, one per block:
 
 ![the ticker advancing through five live blocks](demo.gif)
 
@@ -40,10 +40,19 @@ To produce frames like these without a panel attached:
 
 ```bash
 pip install smbus2 luma.oled
-python ticker.py --display oled --serial noop --frames frames/ --count 5
+python ticker.py --display oled --serial noop --frames frames/ --count 3
 ```
 
-A photo of a physical panel is the one thing this pull request cannot supply.
+The same frame on a 128x64 I2C module, as a physical panel shows it:
+
+![the ticker frame on a 128x64 OLED module](panel.png)
+
+This shot is a composite: the real `Ssd1306Renderer` frame from block 393170,
+perspective-matched onto a photograph of an unpowered module, so the panel's
+own pixels sit where the glass is. It is not a photograph of the running
+ticker; the frame it carries is the exact one the renderer emits. A live photo
+of the panel is still the one acceptance item a headless run cannot produce,
+and the shot above is the closest thing to it short of a Pi on a desk.
 
 ## Terminal (no hardware)
 
